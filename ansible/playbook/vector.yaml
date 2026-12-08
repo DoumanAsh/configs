@@ -2,9 +2,10 @@
   hosts: vps
   gather_facts: false
   vars:
-    vector_version: "0.62.0"
+    vector_version: "0.63.0"
+    vector_checksum: "sha256:f69d412daca83eb4bd7bf561c92202b2ddf29123a8766412866a3d3a9a11f2cf"
   vars_files:
-    - ../vars/opennobserve.yaml
+    - ../vars/openobserve.yaml
 
   tasks:
     - name: 1. Check if the machine is reachable
@@ -82,18 +83,27 @@
     - name: Install Vector
       block:
         - name: 5. Download Vector tar.gz
+          register: download_vector
           ansible.builtin.get_url:
             url: "https://github.com/vectordotdev/vector/releases/download/v{{ vector_version }}/vector-{{ vector_version }}-x86_64-unknown-linux-musl.tar.gz"
             dest: "/tmp/vector-{{ vector_version }}-x86_64-unknown-linux-musl.tar.gz"
-            checksum: "sha256:41fd728f007bbac1f5d12e9fcea569879d1fb8819f3b55f62c54173b3bc0a6f9"
+            checksum: "{{ vector_checksum }}"
             mode: u=rw,g=r,o=r
         # ansible's builtin archiver doesn't support non-GNU tar utilities so we use raw tar on Alpine
-        - name: 5.1 Extract vector binary
+        - name: 5.1 Remove old vector binary
+          become: true
+          when: download_vector['changed']
+          ansible.builtin.file:
+            path: /usr/local/bin/vector
+            state: absent
+        - name: 5.2 Extract vector binary
           become: true
           ansible.builtin.command:
             cmd: "sudo tar -xzf /tmp/vector-{{ vector_version }}-x86_64-unknown-linux-musl.tar.gz --strip-components=3 -C /usr/local/bin ./vector-x86_64-unknown-linux-musl/bin/vector"
+            # Note, this runs only when file doesn't exist, so delete when change happens
             creates: /usr/local/bin/vector
-        - name: 5.2 Set vector bin permissions
+
+        - name: 5.3 Set vector bin permissions
           become: true
           ansible.builtin.file:
             path: /usr/local/bin/vector
